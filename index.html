@@ -1,0 +1,1330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advanced Tower Defense</title>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        body {
+            background-color: #1a1a1a;
+            color: #e0e0e0;
+            font-family: 'Press Start 2P', cursive;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+        #game-container {
+            display: flex;
+            border: 5px solid #555;
+            background-color: #2a2a2a;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            position: relative;
+        }
+        canvas {
+            background-color: #2a2a2a;
+            display: block;
+        }
+        #ui-panel {
+            width: 200px;
+            padding: 20px;
+            border-left: 5px solid #555;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+        .controls h2, .stats h2 {
+            margin-top: 0;
+            border-bottom: 2px solid #555;
+            padding-bottom: 10px;
+            margin-bottom: 10px;
+            font-size: 1rem;
+        }
+        .stats p {
+            margin: 8px 0; /* A bit more compact */
+            display: flex;
+            justify-content: space-between;
+            text-shadow: 2px 2px #1a1a1a; /* Added for contrast */
+        }
+        .stats span {
+            color: #00f0ff; /* Bright cyan for values */
+        }
+        .tower-button {
+            display: block;
+            width: 100%;
+            padding: 10px;
+            margin-bottom: 10px;
+            font-family: 'Press Start 2P', cursive;
+            font-size: 0.8rem;
+            color: white;
+            border: none;
+            border-bottom: 4px solid;
+            cursor: pointer;
+            text-align: center;
+            transition: background-color 0.2s;
+        }
+        .tower-button:disabled {
+            background-color: #555 !important;
+            color: #888;
+            cursor: not-allowed;
+            border-bottom-color: #333 !important;
+        }
+        .tower-button.selected {
+            filter: brightness(1.2);
+            transform: translateY(2px);
+            border-bottom-width: 2px;
+        }
+        #buy-turret { background-color: #4CAF50; border-bottom-color: #388E3C; }
+        #buy-turret:hover { background-color: #45a049; }
+        #buy-laser { background-color: #f44336; border-bottom-color: #d32f2f; }
+        #buy-laser:hover { background-color: #e53935; }
+        #buy-slow { background-color: #2196F3; border-bottom-color: #1976D2; }
+        #buy-slow:hover { background-color: #1E88E5; }
+        #buy-missile { background-color: #673AB7; border-bottom-color: #512DA8; } /* Purple for AA */
+        #buy-missile:hover { background-color: #5E35B1; }
+
+        #upgrade-tower-btn { background-color: #4CAF50; border-bottom-color: #388E3C; }
+        #upgrade-tower-btn:hover { background-color: #45a049; }
+        #sell-tower-btn { background-color: #ff9800; border-bottom-color: #f57c00; }
+        #sell-tower-btn:hover { background-color: #f57c00; }
+
+        #reset-game-btn { background-color: #ff9800; border-bottom-color: #f57c00; }
+        #reset-game-btn:hover { background-color: #f57c00; }
+        
+        #fast-forward-btn { background-color: #2196F3; }
+        #fast-forward-btn:hover { background-color: #1976D2; }
+        #fast-forward-btn.active { background-color: #0D47A1; }
+
+        #start-wave-btn { background-color: #e91e63; border-bottom-color: #c2185b; }
+        #start-wave-btn:hover { background-color: #d81b60; }
+        
+        .modal {
+            display: none;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: rgba(0, 0, 0, 0.85);
+            padding: 40px;
+            border-radius: 15px;
+            text-align: center;
+            z-index: 10;
+        }
+        .modal h2, .modal p {
+            text-shadow: 2px 2px #000; /* Added for contrast */
+        }
+        #game-over-screen { border: 3px solid #f44336; }
+        #game-over-screen h2 { font-size: 2.5rem; color: #f44336; margin-bottom: 20px; }
+        #stage-complete-screen { border: 3px solid #4CAF50; }
+        #stage-complete-screen h2 { font-size: 2.5rem; color: #4CAF50; margin-bottom: 20px; }
+        #game-won-screen { border: 3px solid #00f0ff; }
+        #game-won-screen h2 { font-size: 2.5rem; color: #00f0ff; margin-bottom: 20px; }
+        #reset-confirm-screen { border: 3px solid #ff9800; }
+        #reset-confirm-screen h2 { font-size: 2rem; color: #ff9800; margin-bottom: 20px; }
+        #confirm-reset-btn { background-color: #f44336; }
+        #confirm-reset-btn:hover { background-color: #d32f2f; }
+        #cancel-reset-btn { background-color: #777; }
+        #cancel-reset-btn:hover { background-color: #666; }
+
+        #tower-actions-panel {
+            display: none; /* Hidden by default */
+            position: absolute;
+            background-color: rgba(40, 40, 40, 0.9);
+            border: 2px solid #888;
+            border-radius: 10px;
+            padding: 10px;
+            z-index: 5;
+            text-align: center;
+        }
+        #tower-info {
+            font-size: 0.9rem;
+            margin-bottom: 10px;
+            text-transform: capitalize;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+        <div id="ui-panel">
+            <div class="stats">
+                <h2>STATS</h2>
+                <p>Stage: <span id="stage-el">1</span></p>
+                <p>Wave: <span id="wave-el">0/20</span></p>
+                <p>Money: <span id="money-el">150</span></p>
+                <p>Lives: <span id="lives-el">20</span></p>
+                <p>Score: <span id="score-el">0</span></p>
+            </div>
+            <div class="controls">
+                <h2>TOWERS</h2>
+                <button class="tower-button" id="buy-turret">Turret ($50)</button>
+                <button class="tower-button" id="buy-laser">Laser ($100)</button>
+                <button class="tower-button" id="buy-slow">Slow Tower ($75)</button>
+                <button class="tower-button" id="buy-missile">Missile ($125)</button>
+                <button class="tower-button" id="start-wave-btn">Start Wave</button>
+                <button class="tower-button" id="fast-forward-btn">Speed: 1x</button>
+                <button class="tower-button" id="reset-game-btn">Reset Game</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="tower-actions-panel">
+        <div id="tower-info">Lvl 1 Turret</div>
+        <button class="tower-button" id="upgrade-tower-btn">Upgrade ($50)</button>
+        <button class="tower-button" id="sell-tower-btn">Sell ($25)</button>
+    </div>
+
+    <div id="game-over-screen" class="modal">
+        <h2>GAME OVER</h2>
+        <p>Final Wave: <span id="final-wave">0</span> on Stage <span id="final-stage-lose">1</span></p>
+        <p>Final Score: <span id="final-score">0</span></p>
+        <button class="tower-button" id="restart-btn">Play Again</button>
+    </div>
+
+    <div id="stage-complete-screen" class="modal">
+        <h2>STAGE COMPLETE!</h2>
+        <p>Stage <span id="completed-stage">1</span> Cleared!</p>
+        <p>Score: <span id="stage-score">0</span></p>
+        <button class="tower-button" id="next-stage-btn">Next Stage</button>
+    </div>
+
+    <div id="game-won-screen" class="modal">
+        <h2>YOU WIN!</h2>
+        <p>You defeated the final boss!</p>
+        <p>Final Score: <span id="win-final-score">0</span></p>
+        <button class="tower-button" id="win-restart-btn">Play Again</button>
+    </div>
+
+    <div id="reset-confirm-screen" class="modal">
+        <h2>RESET GAME?</h2>
+        <p>All progress will be lost.</p>
+        <button class="tower-button" id="confirm-reset-btn">Yes, Reset</button>
+        <button class="tower-button" id="cancel-reset-btn">Cancel</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const moneyEl = document.getElementById('money-el');
+        const livesEl = document.getElementById('lives-el');
+        const waveEl = document.getElementById('wave-el');
+        const stageEl = document.getElementById('stage-el');
+        const scoreEl = document.getElementById('score-el');
+        const startWaveBtn = document.getElementById('start-wave-btn');
+        const buyTurretBtn = document.getElementById('buy-turret');
+        const buyLaserBtn = document.getElementById('buy-laser');
+        const buySlowBtn = document.getElementById('buy-slow');
+        const buyMissileBtn = document.getElementById('buy-missile');
+        const resetGameBtn = document.getElementById('reset-game-btn');
+        const fastForwardBtn = document.getElementById('fast-forward-btn');
+        const gameOverScreen = document.getElementById('game-over-screen');
+        const finalWaveEl = document.getElementById('final-wave');
+        const finalScoreEl = document.getElementById('final-score');
+        const restartBtn = document.getElementById('restart-btn');
+        const stageCompleteScreen = document.getElementById('stage-complete-screen');
+        const nextStageBtn = document.getElementById('next-stage-btn');
+        const completedStageEl = document.getElementById('completed-stage');
+        const stageScoreEl = document.getElementById('stage-score');
+        const gameWonScreen = document.getElementById('game-won-screen');
+        const winFinalScoreEl = document.getElementById('win-final-score');
+        const winRestartBtn = document.getElementById('win-restart-btn');
+        const towerActionsPanel = document.getElementById('tower-actions-panel');
+        const upgradeTowerBtn = document.getElementById('upgrade-tower-btn');
+        const sellTowerBtn = document.getElementById('sell-tower-btn');
+        const towerInfoEl = document.getElementById('tower-info');
+        const resetConfirmScreen = document.getElementById('reset-confirm-screen');
+        const confirmResetBtn = document.getElementById('confirm-reset-btn');
+        const cancelResetBtn = document.getElementById('cancel-reset-btn');
+        const finalStageLoseEl = document.getElementById('final-stage-lose');
+
+        const TILE_SIZE = 40;
+        const MAP_WIDTH = Math.floor(canvas.width / TILE_SIZE);
+        const MAP_HEIGHT = Math.floor(canvas.height / TILE_SIZE);
+        
+        // Game State
+        let money, lives, wave, stage, score, waveInProgress, selectedTowerType, selectedTower, gameOver, lastTime, pendingSpawns, gameSpeed, path;
+        
+        let enemies = [];
+        let towers = [];
+        let projectiles = [];
+        let fullPathCoords; // Set for quick lookup of all path tiles
+        let mouseGridPos = { x: -1, y: -1 };
+        let spawnTimeouts = []; // To track pending spawns
+
+        const STAGES = [
+            { // Stage 1
+                path: [
+                    { x: 0, y: 5 }, { x: 3, y: 5 }, { x: 3, y: 2 }, { x: 7, y: 2 }, 
+                    { x: 7, y: 8 }, { x: 12, y: 8 }, { x: 12, y: 4 }, { x: 16, y: 4 }, 
+                    { x: 16, y: 10 }, { x: 19, y: 10 }
+                ],
+                buildSpots: [
+                    { x: 2, y: 3 }, { x: 4, y: 2 }, { x: 4, y: 4 }, { x: 6, y: 4 },
+                    { x: 8, y: 7 }, { x: 10, y: 7 }, { x: 13, y: 5 }, { x: 15, y: 6 },
+                    { x: 17, y: 9 }, { x: 14, y: 9 }
+                ]
+            },
+            { // Stage 2
+                path: [
+                    { x: 0, y: 7 }, { x: 5, y: 7 }, { x: 5, y: 1 }, { x: 10, y: 1 },
+                    { x: 10, y: 12 }, { x: 15, y: 12 }, { x: 15, y: 5 }, { x: 19, y: 5 }
+                ],
+                buildSpots: [
+                    { x: 2, y: 6 }, { x: 6, y: 6 }, { x: 7, y: 2 }, { x: 9, y: 3 },
+                    { x: 11, y: 11 }, { x: 13, y: 11 }, { x: 14, y: 6 }, { x: 17, y: 6 },
+                    { x: 8, y: 10 }
+                ]
+            },
+            { // Stage 3
+                path: [
+                    { x: 2, y: 0 }, { x: 2, y: 8 }, { x: 8, y: 8 }, { x: 8, y: 2 },
+                    { x: 14, y: 2 }, { x: 14, y: 10 }, { x: 19, y: 10 }
+                ],
+                buildSpots: [
+                    { x: 1, y: 2 }, { x: 3, y: 2 }, { x: 3, y: 6 }, { x: 6, y: 6 },
+                    { x: 7, y: 4 }, { x: 9, y: 4 }, { x: 13, y: 4 }, { x: 15, y: 4 },
+                    { x: 15, y: 9 }, { x: 17, y: 9 }
+                ]
+            },
+            { // Stage 4 - Snake
+                path: [
+                    { x: 0, y: 2 }, { x: 15, y: 2 }, { x: 15, y: 6 }, { x: 2, y: 6 },
+                    { x: 2, y: 10 }, { x: 17, y: 10 }, { x: 17, y: 14 }, { x: 19, y: 14 }
+                ],
+                buildSpots: [
+                    { x: 4, y: 1 }, { x: 10, y: 1 }, { x: 16, y: 1 }, { x: 4, y: 4 },
+                    { x: 10, y: 4 }, { x: 14, y: 4 }, { x: 4, y: 8 }, { x: 10, y: 8 },
+                    { x: 16, y: 8 }, { x: 16, y: 12 }
+                ]
+            },
+            { // Stage 5 - Center focus
+                path: [
+                    { x: 0, y: 7 }, { x: 9, y: 7 }, { x: 9, y: 2 }, { x: 11, y: 2 },
+                    { x: 11, y: 12 }, { x: 9, y: 12 }, { x: 9, y: 7 }, { x: 19, y: 7 }
+                ],
+                buildSpots: [
+                    { x: 2, y: 6 }, { x: 8, y: 6 }, { x: 10, y: 4 }, { x: 10, y: 1 },
+                    { x: 10, y: 10 }, { x: 10, y: 13 }, { x: 12, y: 6 }, { x: 18, y: 6 },
+                    { x: 8, y: 8 }, { x: 12, y: 8 }
+                ]
+            }
+        ];
+        
+        // Classes
+        class Enemy {
+            constructor(health, speed, reward) {
+                this.x = path[0].x * TILE_SIZE + TILE_SIZE / 2;
+                this.y = path[0].y * TILE_SIZE + TILE_SIZE / 2;
+                this.pathIndex = 0;
+                this.maxHealth = health;
+                this.health = health;
+                this.speed = speed; // tiles per second
+                this.originalSpeed = speed;
+                this.slowTimer = 0;
+                this.reward = reward;
+                this.size = 15;
+                this.isFlying = false;
+                this.vx = 0; // Velocity x
+                this.vy = 0; // Velocity y
+            }
+
+            move(deltaTime) {
+                if (this.slowTimer > 0) {
+                    this.slowTimer -= deltaTime;
+                } else {
+                    this.speed = this.originalSpeed;
+                }
+
+                if (this.pathIndex >= path.length - 1) {
+                    lives--;
+                    this.health = 0; // Mark for removal
+                    if (lives <= 0) {
+                        lives = 0;
+                        gameOver = true;
+                        gameOverScreen.style.display = 'block';
+                        finalWaveEl.textContent = wave;
+                        finalStageLoseEl.textContent = stage;
+                        finalScoreEl.textContent = score;
+                    }
+                    return;
+                }
+                const targetNode = path[this.pathIndex + 1];
+                const targetX = targetNode.x * TILE_SIZE + TILE_SIZE / 2;
+                const targetY = targetNode.y * TILE_SIZE + TILE_SIZE / 2;
+                const dx = targetX - this.x;
+                const dy = targetY - this.y;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+
+                if (distance < this.speed * TILE_SIZE * deltaTime) {
+                    this.x = targetX;
+                    this.y = targetY;
+                    this.pathIndex++;
+                } else {
+                    this.x += (dx / distance) * this.speed * TILE_SIZE * deltaTime;
+                    this.y += (dy / distance) * this.speed * TILE_SIZE * deltaTime;
+                }
+
+                // Update velocity for predictive targeting
+                const pixelsPerSecond = this.speed * TILE_SIZE;
+                this.vx = (dx / distance) * pixelsPerSecond;
+                this.vy = (dy / distance) * pixelsPerSecond;
+            }
+            
+            applySlow(amount, duration) {
+                this.speed = this.originalSpeed * (1 - amount);
+                this.slowTimer = duration;
+            }
+
+            draw() {
+                ctx.fillStyle = this.speed < this.originalSpeed ? '#add8e6' : '#ffae42';
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+
+                if (this.slowTimer > 0) {
+                    ctx.strokeStyle = 'rgba(0, 150, 255, 0.8)';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.size + 2, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.lineWidth = 1;
+                }
+
+                const healthPercent = this.health / this.maxHealth;
+                ctx.fillStyle = '#ff0000';
+                ctx.fillRect(this.x - this.size, this.y - this.size - 15, this.size * 2, 8);
+                ctx.fillStyle = '#00ff00';
+                ctx.fillRect(this.x - this.size, this.y - this.size - 15, this.size * 2 * healthPercent, 8);
+            }
+        }
+
+        class FlyingEnemy extends Enemy {
+            constructor(health, speed, reward) {
+                super(health * 0.8, speed * 1.2, reward);
+                this.isFlying = true;
+                const startY = Math.random() * canvas.height;
+                this.x = -this.size;
+                this.y = startY;
+                this.targetX = canvas.width + this.size;
+                this.targetY = startY;
+            }
+
+            move(deltaTime) {
+                const dx = this.targetX - this.x;
+                const dy = this.targetY - this.y;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+
+                if (distance < this.speed * TILE_SIZE * deltaTime) {
+                    lives--;
+                    this.health = 0;
+                    if (lives <= 0) {
+                        lives = 0;
+                        gameOver = true;
+                        gameOverScreen.style.display = 'block';
+                        finalWaveEl.textContent = wave;
+                        finalStageLoseEl.textContent = stage;
+                        finalScoreEl.textContent = score;
+                    }
+                } else {
+                    this.x += (dx / distance) * this.speed * TILE_SIZE * deltaTime;
+                    this.y += (dy / distance) * this.speed * TILE_SIZE * deltaTime;
+                }
+                 // Update velocity for predictive targeting
+                const pixelsPerSecond = this.speed * TILE_SIZE;
+                this.vx = (dx / distance) * pixelsPerSecond;
+                this.vy = (dy / distance) * pixelsPerSecond;
+            }
+
+            draw() {
+                // Shadow
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+                ctx.beginPath();
+                ctx.ellipse(this.x, this.y + 15, this.size, this.size / 2, 0, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Body
+                ctx.fillStyle = '#C2185B'; // Magenta
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+
+                const healthPercent = this.health / this.maxHealth;
+                ctx.fillStyle = '#ff0000';
+                ctx.fillRect(this.x - this.size, this.y - this.size - 15, this.size * 2, 8);
+                ctx.fillStyle = '#00ff00';
+                ctx.fillRect(this.x - this.size, this.y - this.size - 15, this.size * 2 * healthPercent, 8);
+            }
+        }
+
+        class SwiftEnemy extends Enemy {
+            constructor(health, speed, reward) {
+                super(health * 0.7, speed * 1.8, reward); // Less health, much faster
+                this.size = 12; // Smaller
+            }
+
+            draw() {
+                ctx.fillStyle = '#FFEB3B'; // Yellow for speed
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+                if (this.slowTimer > 0) { ctx.strokeStyle = 'rgba(0, 150, 255, 0.8)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(this.x, this.y, this.size + 2, 0, Math.PI * 2); ctx.stroke(); ctx.lineWidth = 1; }
+                const healthPercent = this.health / this.maxHealth;
+                ctx.fillStyle = '#ff0000'; ctx.fillRect(this.x - this.size, this.y - this.size - 15, this.size * 2, 8);
+                ctx.fillStyle = '#00ff00'; ctx.fillRect(this.x - this.size, this.y - this.size - 15, this.size * 2 * healthPercent, 8);
+            }
+        }
+        
+        class HealerEnemy extends Enemy {
+            constructor(health, speed, reward) {
+                super(health * 0.9, speed, Math.floor(reward * 1.5));
+                this.healAmount = 20 + stage * 5;
+                this.healRadius = 80;
+                this.healCooldown = 4;
+                this.healTimer = this.healCooldown;
+            }
+
+            move(deltaTime) {
+                super.move(deltaTime);
+                this.healTimer -= deltaTime;
+                if (this.healTimer <= 0) {
+                    this.heal();
+                    this.healTimer = this.healCooldown;
+                }
+            }
+            
+            heal() {
+                projectiles.push(new HealPulse(this.x, this.y, this.healRadius));
+                for (const enemy of enemies) {
+                    const dist = Math.sqrt((this.x - enemy.x)**2 + (this.y - enemy.y)**2);
+                    if (dist <= this.healRadius) {
+                        enemy.health = Math.min(enemy.maxHealth, enemy.health + this.healAmount);
+                    }
+                }
+            }
+
+            draw() {
+                ctx.fillStyle = '#f0f0f0'; ctx.beginPath(); ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = '#4CAF50'; ctx.font = "bold 18px 'Press Start 2P'"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText('+', this.x, this.y);
+                if (this.slowTimer > 0) { ctx.strokeStyle = 'rgba(0, 150, 255, 0.8)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(this.x, this.y, this.size + 2, 0, Math.PI * 2); ctx.stroke(); ctx.lineWidth = 1; }
+                const healthPercent = this.health / this.maxHealth;
+                ctx.fillStyle = '#ff0000'; ctx.fillRect(this.x - this.size, this.y - this.size - 15, this.size * 2, 8);
+                ctx.fillStyle = '#00ff00'; ctx.fillRect(this.x - this.size, this.y - this.size - 15, this.size * 2 * healthPercent, 8);
+            }
+        }
+
+        class ArmoredEnemy extends Enemy {
+            constructor(health, speed, reward) {
+                super(health * 1.5, speed * 0.8, Math.floor(reward * 1.2));
+                this.armor = 8 + stage * 2;
+                this.size = 16;
+            }
+
+            draw() {
+                ctx.fillStyle = '#9E9E9E'; ctx.beginPath(); ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = '#616161'; ctx.beginPath(); ctx.arc(this.x, this.y, this.size * 0.6, 0, Math.PI * 2); ctx.fill();
+                if (this.slowTimer > 0) { ctx.strokeStyle = 'rgba(0, 150, 255, 0.8)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(this.x, this.y, this.size + 2, 0, Math.PI * 2); ctx.stroke(); ctx.lineWidth = 1; }
+                const healthPercent = this.health / this.maxHealth;
+                ctx.fillStyle = '#ff0000'; ctx.fillRect(this.x - this.size, this.y - this.size - 15, this.size * 2, 8);
+                ctx.fillStyle = '#00ff00'; ctx.fillRect(this.x - this.size, this.y - this.size - 15, this.size * 2 * healthPercent, 8);
+            }
+        }
+
+        class Minion extends Enemy {
+            constructor(x, y, pathIndex) {
+                super(50 + (stage * 20), 2.5, 2);
+                this.x = x;
+                this.y = y;
+                this.pathIndex = pathIndex;
+                this.size = 8;
+            }
+            draw() {
+                ctx.fillStyle = '#c8a2c8'; ctx.beginPath(); ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2); ctx.fill();
+            }
+        }
+
+        class Boss extends Enemy {
+             constructor() {
+                super(4000 * (1 + (stage-1)*0.5), 0.8, 1000);
+                this.size = 30;
+                this.spawnCooldown = 5;
+                this.spawnRate = 5;
+            }
+            move(deltaTime) {
+                super.move(deltaTime);
+                this.spawnCooldown -= deltaTime;
+                if (this.spawnCooldown <= 0) { this.spawnMinions(2); this.spawnCooldown = this.spawnRate; }
+            }
+            spawnMinions(count) {
+                const closestPathIndex = findClosestPathIndex(this.x, this.y);
+                for (let i = 0; i < count; i++) {
+                    const offsetX = (Math.random() - 0.5) * this.size;
+                    const offsetY = (Math.random() - 0.5) * this.size;
+                    enemies.push(new Minion(this.x + offsetX, this.y + offsetY, closestPathIndex));
+                }
+            }
+            draw() {
+                ctx.fillStyle = '#8a2be2'; ctx.beginPath(); ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2); ctx.fill();
+                const pulse = Math.abs(Math.sin(Date.now() / 200));
+                ctx.strokeStyle = `rgba(138, 43, 226, ${pulse})`; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(this.x, this.y, this.size + 5 + pulse * 5, 0, Math.PI * 2); ctx.stroke(); ctx.lineWidth = 1;
+                const healthPercent = this.health / this.maxHealth;
+                ctx.fillStyle = '#ff0000'; ctx.fillRect(this.x - this.size, this.y - this.size - 15, this.size * 2, 8);
+                ctx.fillStyle = '#00ff00'; ctx.fillRect(this.x - this.size, this.y - this.size - 15, this.size * 2 * healthPercent, 8);
+            }
+        }
+
+        class SuperBoss extends Boss {
+            constructor() {
+                super();
+                this.maxHealth = 6000 * (1 + (stage-1)*0.5);
+                this.health = this.maxHealth;
+                this.size = 35;
+                this.spawnRate = 3.5;
+                this.spawnCooldown = this.spawnRate;
+            }
+            spawnMinions(count) {
+                const closestPathIndex = findClosestPathIndex(this.x, this.y);
+                for (let i = 0; i < count; i++) {
+                    const offsetX = (Math.random() - 0.5) * this.size;
+                    const offsetY = (Math.random() - 0.5) * this.size;
+                    enemies.push(new Minion(this.x + offsetX, this.y + offsetY, closestPathIndex));
+                }
+            }
+            draw() {
+                ctx.fillStyle = '#FF4500'; ctx.beginPath(); ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2); ctx.fill();
+                const pulse = Math.abs(Math.sin(Date.now() / 200));
+                ctx.strokeStyle = `rgba(255, 69, 0, ${pulse})`; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(this.x, this.y, this.size + 5 + pulse * 5, 0, Math.PI * 2); ctx.stroke(); ctx.lineWidth = 1;
+                const healthPercent = this.health / this.maxHealth;
+                ctx.fillStyle = '#ff0000'; ctx.fillRect(this.x - this.size, this.y - this.size - 15, this.size * 2, 8);
+                ctx.fillStyle = '#00ff00'; ctx.fillRect(this.x - this.size, this.y - this.size - 15, this.size * 2 * healthPercent, 8);
+            }
+        }
+
+        class Tower {
+            constructor(x, y, type) {
+                this.x = (x * TILE_SIZE) + TILE_SIZE / 2;
+                this.y = (y * TILE_SIZE) + TILE_SIZE / 2;
+                this.type = type;
+                this.target = null;
+                this.cooldown = 0;
+                this.level = 1;
+                this.maxLevel = 10;
+
+                if (type === 'turret') {
+                    this.range = 120; this.fireRate = 0.5; this.damage = 10; this.projectileSpeed = 8; this.color = '#4CAF50'; this.baseCost = 50;
+                } else if (type === 'laser') {
+                    this.range = 160; this.fireRate = 1.2; this.damage = 35; this.projectileSpeed = 15; this.color = '#f44336'; this.baseCost = 100;
+                } else if (type === 'slow') {
+                    this.range = 100; this.fireRate = 2.0; this.damage = 5; this.projectileSpeed = 4; this.color = '#2196F3'; this.baseCost = 75;
+                    this.slowAmount = 0.5; this.slowDuration = 2;
+                } else if (type === 'missile') {
+                    this.range = 250; this.fireRate = 1.5; this.damage = 60; this.projectileSpeed = 6; this.color = '#673AB7'; this.baseCost = 125;
+                    this.slowAmount = 0.3; this.slowDuration = 1.5; // New flak slow effect
+                }
+                this.upgradeCost = this.baseCost;
+                this.totalValue = this.baseCost;
+            }
+
+            getSellValue() {
+                return Math.floor(this.totalValue * 0.7);
+            }
+
+            upgrade() {
+                if (this.level >= this.maxLevel || money < this.upgradeCost) return;
+                
+                money -= this.upgradeCost;
+                this.level++;
+                this.totalValue += this.upgradeCost;
+                this.upgradeCost = Math.floor(this.upgradeCost * 1.6);
+
+                this.damage = Math.floor(this.damage * 1.25);
+                this.range += 5;
+                this.fireRate *= 0.95; // Decrease time between shots
+                if (this.type === 'slow') {
+                    this.slowAmount += 0.02;
+                }
+            }
+            
+            getThreatScore(enemy) {
+                let score = 0;
+                score += enemy.pathIndex * 100;
+                if (enemy instanceof HealerEnemy) score += 10000;
+                if (enemy instanceof Boss || enemy instanceof SuperBoss) score += 5000;
+                if (enemy.isFlying) score += 500;
+                return score;
+            }
+
+            findTarget() {
+                if (this.target && (this.target.health <= 0 || this.distanceTo(this.target) > this.range)) {
+                    this.target = null;
+                }
+                
+                let bestTarget = null;
+                let maxThreat = -1;
+
+                for (const enemy of enemies) {
+                    const canTarget = (this.type === 'missile' && enemy.isFlying) || (this.type !== 'missile' && !enemy.isFlying);
+                    
+                    if (canTarget) {
+                        const d = this.distanceTo(enemy);
+                        if (d <= this.range) {
+                            const threat = this.getThreatScore(enemy);
+                            if (threat > maxThreat) {
+                                maxThreat = threat;
+                                bestTarget = enemy;
+                            }
+                        }
+                    }
+                }
+                this.target = bestTarget;
+            }
+
+            distanceTo(enemy) {
+                return Math.sqrt((this.x - enemy.x)**2 + (this.y - enemy.y)**2);
+            }
+
+            update(deltaTime) {
+                this.cooldown -= deltaTime;
+                this.findTarget();
+                
+                if (this.target && this.cooldown <= 0) {
+                    const projectileSpeedPixels = this.projectileSpeed * TILE_SIZE;
+                    const interceptPos = predictIntercept(
+                        { x: this.x, y: this.y },
+                        projectileSpeedPixels,
+                        this.target
+                    );
+
+                    if (interceptPos) {
+                        projectiles.push(new Projectile(this.x, this.y, this.target, this.damage, this.projectileSpeed, this.color, this.slowAmount, this.slowDuration, interceptPos, 15));
+                    } else {
+                        projectiles.push(new Projectile(this.x, this.y, this.target, this.damage, this.projectileSpeed, this.color, this.slowAmount, this.slowDuration, null, 15));
+                    }
+
+                    this.cooldown = this.fireRate;
+                }
+            }
+            
+            draw() {
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+
+                if (this.type === 'missile') {
+                    ctx.moveTo(this.x, this.y - 10);
+                    ctx.lineTo(this.x + 10, this.y + 10);
+                    ctx.lineTo(this.x - 10, this.y + 10);
+                    ctx.closePath();
+                } else {
+                    ctx.arc(this.x, this.y, 15, 0, Math.PI * 2);
+                }
+                
+                ctx.fill();
+
+                // Draw tower level with high-contrast outline
+                ctx.font = "bold 12px 'Press Start 2P'";
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                
+                // Outline
+                ctx.strokeStyle = '#2a2a2a';
+                ctx.lineWidth = 4;
+                ctx.strokeText(this.level, this.x, this.y);
+
+                // Fill
+                ctx.fillStyle = 'white';
+                ctx.fillText(this.level, this.x, this.y);
+            }
+
+            drawRange() {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.range, 0, Math.PI * 2);
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+                ctx.stroke();
+            }
+        }
+
+        class Projectile {
+             constructor(x, y, target, damage, speed, color, slowAmount = 0, slowDuration = 0, interceptPos = null, splashRadius = 0) {
+                this.x = x;
+                this.y = y;
+                this.target = target;
+                this.damage = damage;
+                this.speed = speed; // tiles per second
+                this.color = color;
+                this.size = 5;
+                this.slowAmount = slowAmount;
+                this.slowDuration = slowDuration;
+                this.isDead = false;
+                this.interceptPos = interceptPos;
+                this.splashRadius = splashRadius;
+                this.targetWasFlying = target ? target.isFlying : false; 
+            }
+            
+            move(deltaTime) {
+                if (this.interceptPos) {
+                    this.moveIntercept(deltaTime);
+                } else {
+                    this.moveHoming(deltaTime);
+                }
+            }
+
+            moveIntercept(deltaTime) {
+                const dx = this.interceptPos.x - this.x;
+                const dy = this.interceptPos.y - this.y;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+
+                if (distance < this.speed * TILE_SIZE * deltaTime) {
+                    this.x = this.interceptPos.x;
+                    this.y = this.interceptPos.y;
+                    this.dealSplashDamage();
+                    this.isDead = true;
+                } else {
+                    this.x += (dx / distance) * this.speed * TILE_SIZE * deltaTime;
+                    this.y += (dy / distance) * this.speed * TILE_SIZE * deltaTime;
+                }
+            }
+
+            moveHoming(deltaTime) {
+                if (!this.target || this.target.health <= 0) {
+                    this.isDead = true;
+                    return;
+                }
+                const dx = this.target.x - this.x;
+                const dy = this.target.y - this.y;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+
+                if (distance < this.speed * TILE_SIZE * deltaTime) {
+                    this.x = this.target.x;
+                    this.y = this.target.y;
+                    this.dealSplashDamage();
+                    this.isDead = true;
+                } else {
+                    this.x += (dx / distance) * this.speed * TILE_SIZE * deltaTime;
+                    this.y += (dy / distance) * this.speed * TILE_SIZE * deltaTime;
+                }
+            }
+
+            dealSplashDamage() {
+                for (const enemy of enemies) {
+                    if (enemy.isFlying === this.targetWasFlying) {
+                        const dist = Math.sqrt((this.x - enemy.x)**2 + (this.y - enemy.y)**2);
+                        if (dist <= this.splashRadius) {
+                            this.applyDamage(enemy);
+                        }
+                    }
+                }
+            }
+            
+            applyDamage(enemy) {
+                let appliedDamage = this.damage;
+                if (enemy.armor) {
+                    appliedDamage = Math.max(1, this.damage - enemy.armor);
+                }
+                enemy.health -= appliedDamage;
+
+                if (this.slowAmount > 0) {
+                    enemy.applySlow(this.slowAmount, this.slowDuration);
+                }
+                if (enemy.health <= 0) {
+                    money += enemy.reward;
+                    score += enemy.reward;
+                }
+            }
+            
+            draw() {
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+        
+        class HealPulse {
+            constructor(x, y, radius) {
+                this.x = x; this.y = y; this.maxRadius = radius; this.currentRadius = 0; this.life = 0.5; this.isDead = false;
+            }
+            update(deltaTime) {
+                this.life -= deltaTime;
+                if (this.life <= 0) { this.isDead = true; return; }
+                this.currentRadius = this.maxRadius * (1 - (this.life / 0.5));
+            }
+            draw() {
+                ctx.strokeStyle = `rgba(76, 175, 80, ${this.life * 2})`;
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.currentRadius, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+        }
+        
+        // --- AI DIRECTOR ---
+        const StrategicAIDirector = {
+            performanceTracker: {
+                livesLostLastWave: 0,
+                wavesWithoutLosingLife: 0,
+            },
+
+            updatePerformance: function(livesLost) {
+                this.performanceTracker.livesLostLastWave = livesLost;
+                if (livesLost === 0) {
+                    this.performanceTracker.wavesWithoutLosingLife++;
+                } else {
+                    this.performanceTracker.wavesWithoutLosingLife = 0;
+                }
+            },
+
+            analyzePlayerDefense: function() {
+                let turretCount = 0;
+                let laserCount = 0;
+                let missileCount = 0;
+
+                for (const tower of towers) {
+                    if (tower.type === 'turret') turretCount++;
+                    else if (tower.type === 'laser') laserCount++;
+                    else if (tower.type === 'missile') missileCount++;
+                }
+
+                const totalGroundTowers = turretCount + laserCount;
+                return {
+                    turretRatio: totalGroundTowers > 0 ? turretCount / totalGroundTowers : 0,
+                    laserRatio: totalGroundTowers > 0 ? laserCount / totalGroundTowers : 0,
+                    missileCount: missileCount
+                };
+            },
+
+            getSpawnProbabilities: function(wave, defenseProfile) {
+                // Base probabilities
+                let probs = { flyer: 0.15, healer: 0.15, armored: 0.25, swift: 0.25 };
+
+                // --- AI Adjustments ---
+                // If anti-air is weak, send more flyers.
+                if (defenseProfile.missileCount <= 2) {
+                    probs.flyer = 0.35; 
+                }
+
+                // If player is spamming turrets, send armor.
+                if (defenseProfile.turretRatio > 0.7) {
+                    probs.armored = 0.45;
+                    probs.swift = 0.10;
+                }
+
+                // If player is spamming lasers, send swarms.
+                if (defenseProfile.laserRatio > 0.7) {
+                    probs.swift = 0.45;
+                    probs.armored = 0.10;
+                }
+                
+                // Don't spawn certain types on early waves
+                if (wave <= 1) { probs.swift = 0; }
+                if (wave <= 3) { probs.armored = 0; }
+                if (wave <= 4) { probs.flyer = 0; }
+                if (wave <= 5) { probs.healer = 0; }
+                
+                return this.dynamicDifficultyAdjustment(probs);
+            },
+
+            dynamicDifficultyAdjustment: function(initialProbs) {
+                let adjustedProbs = { ...initialProbs };
+                let surpriseBoss = false;
+                
+                // Player is struggling (lost > 4 lives last wave)
+                if (this.performanceTracker.livesLostLastWave > 4) {
+                    console.log("AI: Player is struggling. Easing up.");
+                    // Reduce chances of elite enemies
+                    adjustedProbs.armored *= 0.5;
+                    adjustedProbs.healer *= 0.5;
+                    money += 50; // Care package
+                }
+
+                // Player is dominating (no lives lost for 2+ waves)
+                if (this.performanceTracker.wavesWithoutLosingLife >= 2 && wave > 5 && wave !== 10 && wave !== 20) {
+                    console.log("AI: Player is dominating. Increasing challenge.");
+                    // Send a tougher wave or a surprise boss
+                    if (Math.random() < 0.3) { // 30% chance of a surprise boss
+                        surpriseBoss = true;
+                    } else { // Otherwise, send an elite wave
+                        adjustedProbs.armored *= 1.5;
+                        adjustedProbs.healer *= 1.5;
+                        adjustedProbs.flyer *= 1.5;
+                    }
+                    this.performanceTracker.wavesWithoutLosingLife = 0; // Reset counter
+                }
+
+                return { probs: adjustedProbs, surpriseBoss: surpriseBoss };
+            }
+        };
+
+        // Game Logic Functions
+        function predictIntercept(towerPos, projectileSpeed, target) {
+            const targetPos = { x: target.x, y: target.y };
+            const targetVel = { x: target.vx, y: target.vy };
+
+            const toTargetX = targetPos.x - towerPos.x;
+            const toTargetY = targetPos.y - towerPos.y;
+
+            const a = (targetVel.x ** 2) + (targetVel.y ** 2) - (projectileSpeed ** 2);
+            const b = 2 * (targetVel.x * toTargetX + targetVel.y * toTargetY);
+            const c = (toTargetX ** 2) + (toTargetY ** 2);
+            
+            const discriminant = (b ** 2) - 4 * a * c;
+            if (discriminant < 0) {
+                return null; // No real solution, cannot intercept
+            }
+
+            const p = -b / (2 * a);
+            const q = Math.sqrt(discriminant) / (2 * a);
+
+            const t1 = p - q;
+            const t2 = p + q;
+            const t = (t1 > 0 && t2 > 0) ? Math.min(t1, t2) : Math.max(t1, t2);
+
+            if (t > 0) {
+                const interceptX = targetPos.x + targetVel.x * t;
+                const interceptY = targetPos.y + targetVel.y * t;
+                return { x: interceptX, y: interceptY };
+            }
+            
+            return null; // No solution in the future
+        }
+
+        function generateFullPathFromNodes(nodes) {
+            const pathSet = new Set();
+            for (let i = 0; i < nodes.length - 1; i++) {
+                const start = nodes[i];
+                const end = nodes[i+1];
+                pathSet.add(`${start.x},${start.y}`);
+                
+                if(start.x === end.x) { // Vertical path
+                    for (let y = Math.min(start.y, end.y); y <= Math.max(start.y, end.y); y++) {
+                        pathSet.add(`${start.x},${y}`);
+                    }
+                } else { // Horizontal path
+                    for (let x = Math.min(start.x, end.x); x <= Math.max(start.x, end.x); x++) {
+                        pathSet.add(`${x},${start.y}`);
+                    }
+                }
+            }
+            const lastNode = nodes[nodes.length - 1];
+            pathSet.add(`${lastNode.x},${lastNode.y}`);
+            return pathSet;
+        }
+
+        function findClosestPathIndex(x, y) {
+            let closestIndex = 0;
+            let minDistance = Infinity;
+            for (let i = 0; i < path.length -1; i++) {
+                const p1x = path[i].x * TILE_SIZE + TILE_SIZE/2;
+                const p1y = path[i].y * TILE_SIZE + TILE_SIZE/2;
+                const dist = Math.sqrt((x - p1x)**2 + (y-p1y)**2);
+                if (dist < minDistance) {
+                    minDistance = dist;
+                    closestIndex = i;
+                }
+            }
+            return closestIndex;
+        }
+
+        function init() {
+            score = 0;
+            startStage(1);
+            requestAnimationFrame(gameLoop); // Start the game loop for the first time
+        }
+        
+        function startStage(stageNum) {
+            spawnTimeouts.forEach(timeoutId => clearTimeout(timeoutId));
+            spawnTimeouts = [];
+            let livesAtWaveStart; // For DDA tracking
+
+            stage = stageNum;
+            path = STAGES[stage - 1].path;
+            fullPathCoords = generateFullPathFromNodes(path);
+            money = 150 + (stage -1) * 50;
+            lives = 20;
+            wave = 0;
+            enemies = [];
+            towers = [];
+            projectiles = [];
+            waveInProgress = false;
+            gameOver = false; // Reset game over state
+            selectedTowerType = null;
+            selectedTower = null;
+            pendingSpawns = 0;
+            lastTime = 0;
+            gameSpeed = 1;
+            fastForwardBtn.textContent = 'Speed: 1x';
+            fastForwardBtn.classList.remove('active');
+            hideTowerActions();
+            startWaveBtn.disabled = false;
+            gameOverScreen.style.display = 'none';
+            stageCompleteScreen.style.display = 'none';
+            gameWonScreen.style.display = 'none';
+            resetConfirmScreen.style.display = 'none';
+            updateUI();
+        }
+        
+        function spawnWave() {
+            livesAtWaveStart = lives; // Track lives for DDA
+            if (waveInProgress && enemies.length > 0) {
+                const bonus = 25 + wave * 5;
+                money += bonus;
+                score += bonus;
+            }
+
+            startWaveBtn.disabled = true;
+            wave++;
+            waveInProgress = true;
+            
+            if (wave === 20) {
+                pendingSpawns += 1;
+                enemies.push(new SuperBoss());
+                pendingSpawns--;
+                if (!gameOver) startWaveBtn.disabled = false;
+            } else if (wave === 10) {
+                pendingSpawns += 1;
+                enemies.push(new Boss());
+                pendingSpawns--;
+                if (!gameOver) startWaveBtn.disabled = false;
+            } else {
+                const defenseProfile = StrategicAIDirector.analyzePlayerDefense();
+                const wavePlan = StrategicAIDirector.getSpawnProbabilities(wave, defenseProfile);
+                
+                if (wavePlan.surpriseBoss) {
+                    enemies.push(new Boss());
+                }
+
+                const numEnemies = 5 + Math.floor(wave * 1.5);
+                pendingSpawns += numEnemies;
+                const health = 50 + wave * 10 + stage * 20;
+                const speed = 1.3 + wave * 0.05 + stage * 0.1;
+                const reward = 8 + wave;
+                const spawnInterval = 800;
+
+                for (let i = 0; i < numEnemies; i++) {
+                    const timeoutId = setTimeout(() => {
+                        if(gameOver) return;
+                        
+                        const rand = Math.random();
+                        // Use the probabilities from the AI Director
+                        if (rand < wavePlan.probs.flyer) {
+                            enemies.push(new FlyingEnemy(health, speed, reward));
+                        } else if (rand < wavePlan.probs.flyer + wavePlan.probs.healer) {
+                            enemies.push(new HealerEnemy(health, speed, reward));
+                        } else if (rand < wavePlan.probs.flyer + wavePlan.probs.healer + wavePlan.probs.armored) {
+                            enemies.push(new ArmoredEnemy(health, speed, reward));
+                        } else if (rand < wavePlan.probs.flyer + wavePlan.probs.healer + wavePlan.probs.armored + wavePlan.probs.swift) {
+                            enemies.push(new SwiftEnemy(health, speed, reward));
+                        } else {
+                            enemies.push(new Enemy(health, speed, reward));
+                        }
+
+                        pendingSpawns--;
+                    }, i * spawnInterval);
+                    spawnTimeouts.push(timeoutId);
+                }
+
+                const spawnDuration = (numEnemies > 0 ? numEnemies - 1 : 0) * spawnInterval;
+                const timeoutId = setTimeout(() => {
+                    if (!gameOver) {
+                        startWaveBtn.disabled = false;
+                    }
+                }, spawnDuration);
+                spawnTimeouts.push(timeoutId);
+            }
+        }
+        
+        function updateUI() {
+            moneyEl.textContent = money;
+            livesEl.textContent = lives;
+            waveEl.textContent = `${wave}/20`;
+            stageEl.textContent = stage;
+            scoreEl.textContent = score;
+            [buyTurretBtn, buyLaserBtn, buySlowBtn, buyMissileBtn].forEach(btn => {
+                if (btn.id === selectedTowerType) { btn.classList.add('selected'); }
+                else { btn.classList.remove('selected'); }
+            });
+        }
+
+        function isPath(x, y) {
+            return fullPathCoords.has(`${x},${y}`);
+        }
+
+        function drawGrid() {
+            ctx.strokeStyle = '#444';
+            const currentBuildSpots = STAGES[stage - 1].buildSpots;
+
+            for (let x = 0; x < MAP_WIDTH; x++) {
+                for (let y = 0; y < MAP_HEIGHT; y++) {
+                    if (isPath(x, y)) {
+                        ctx.fillStyle = '#3a3a3a';
+                    } else if (currentBuildSpots.some(spot => spot.x === x && spot.y === y)) {
+                        ctx.fillStyle = '#4f4f4f';
+                    } else {
+                        ctx.fillStyle = '#2a2a2a';
+                    }
+                    ctx.fillRect(x * TILE_SIZE, y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                    ctx.strokeRect(x * TILE_SIZE, y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                }
+            }
+        }
+        
+        function showTowerActions(tower) {
+            selectedTower = tower;
+            const rect = canvas.getBoundingClientRect();
+            towerActionsPanel.style.display = 'block';
+            towerActionsPanel.style.left = `${rect.left + tower.x - 50}px`;
+            towerActionsPanel.style.top = `${rect.top + tower.y - 80}px`;
+            towerInfoEl.textContent = `Lvl ${tower.level} ${tower.type}`;
+            if (tower.level >= tower.maxLevel) {
+                upgradeTowerBtn.textContent = `Max Level`;
+                upgradeTowerBtn.disabled = true;
+            } else {
+                upgradeTowerBtn.textContent = `Upgrade ($${tower.upgradeCost})`;
+                upgradeTowerBtn.disabled = false;
+            }
+            sellTowerBtn.textContent = `Sell ($${tower.getSellValue()})`;
+        }
+
+        function hideTowerActions() {
+            selectedTower = null;
+            towerActionsPanel.style.display = 'none';
+        }
+
+        function gameLoop(currentTime) {
+            if (gameOver) return;
+            requestAnimationFrame(gameLoop);
+            
+            if (!lastTime) lastTime = currentTime;
+            const rawDeltaTime = (currentTime - lastTime) / 1000;
+            const deltaTime = rawDeltaTime * gameSpeed;
+            lastTime = currentTime;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawGrid();
+
+            enemies.forEach(enemy => { enemy.move(deltaTime); enemy.draw(); });
+            towers.forEach(tower => { tower.update(deltaTime); tower.draw(); });
+            projectiles.forEach(projectile => { 
+                if (projectile.move) projectile.move(deltaTime);
+                if (projectile.update) projectile.update(deltaTime);
+                projectile.draw(); 
+            });
+
+            if (selectedTowerType) {
+                const gridX = mouseGridPos.x; const gridY = mouseGridPos.y;
+                const isBuildSpot = STAGES[stage - 1].buildSpots.some(spot => spot.x === gridX && spot.y === gridY);
+                const isOccupied = towers.some(t => Math.floor(t.x/TILE_SIZE) === gridX && Math.floor(t.y/TILE_SIZE) === gridY);
+                if (isBuildSpot && !isOccupied) { ctx.fillStyle = 'rgba(255, 255, 255, 0.3)'; }
+                else { ctx.fillStyle = 'rgba(255, 0, 0, 0.3)'; }
+                ctx.fillRect(gridX * TILE_SIZE, gridY * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+            }
+            if (selectedTower) {
+                selectedTower.drawRange();
+            }
+            
+            enemies = enemies.filter(e => e.health > 0);
+            projectiles = projectiles.filter(p => !p.isDead);
+
+            if (waveInProgress && enemies.length === 0 && pendingSpawns === 0) {
+                if (wave === 20) {
+                    if(stage === STAGES.length) {
+                        gameOver = true;
+                        gameWonScreen.style.display = 'block';
+                        winFinalScoreEl.textContent = score;
+                    } else {
+                        // Don't set gameOver, just show the screen. The loop will stop
+                        // because requestAnimationFrame is not called again until the user clicks next.
+                        stageCompleteScreen.style.display = 'block';
+                        completedStageEl.textContent = stage;
+                        stageScoreEl.textContent = score;
+                    }
+                    return; // Pause the game by stopping the loop here
+                } else {
+                    const livesLost = livesAtWaveStart - lives;
+                    StrategicAIDirector.updatePerformance(livesLost);
+                    waveInProgress = false;
+                }
+            }
+            
+            updateUI();
+        }
+
+        // Event Listeners
+        startWaveBtn.addEventListener('click', () => { spawnWave(); });
+        buyTurretBtn.addEventListener('click', () => { selectedTowerType = selectedTowerType === 'buy-turret' ? null : 'buy-turret'; hideTowerActions(); });
+        buyLaserBtn.addEventListener('click', () => { selectedTowerType = selectedTowerType === 'buy-laser' ? null : 'buy-laser'; hideTowerActions(); });
+        buySlowBtn.addEventListener('click', () => { selectedTowerType = selectedTowerType === 'buy-slow' ? null : 'buy-slow'; hideTowerActions(); });
+        buyMissileBtn.addEventListener('click', () => { selectedTowerType = selectedTowerType === 'buy-missile' ? null : 'buy-missile'; hideTowerActions(); });
+        restartBtn.addEventListener('click', () => { init(); });
+        winRestartBtn.addEventListener('click', () => { init(); });
+        resetGameBtn.addEventListener('click', () => { resetConfirmScreen.style.display = 'block'; });
+        confirmResetBtn.addEventListener('click', () => { resetConfirmScreen.style.display = 'none'; init(); });
+        cancelResetBtn.addEventListener('click', () => { resetConfirmScreen.style.display = 'none'; });
+        fastForwardBtn.addEventListener('click', () => {
+            if (gameSpeed === 1) { gameSpeed = 2; fastForwardBtn.textContent = 'Speed: 2x'; fastForwardBtn.classList.add('active'); }
+            else { gameSpeed = 1; fastForwardBtn.textContent = 'Speed: 1x'; fastForwardBtn.classList.remove('active'); }
+        });
+        nextStageBtn.addEventListener('click', () => {
+            startStage(stage + 1);
+            requestAnimationFrame(gameLoop); // Restart the game loop for the next stage
+        });
+
+        canvas.addEventListener('click', (e) => {
+            if (gameOver) return;
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+            const gridX = Math.floor(mouseX / TILE_SIZE);
+            const gridY = Math.floor(mouseY / TILE_SIZE);
+
+            const clickedTower = towers.find(t => Math.floor(t.x / TILE_SIZE) === gridX && Math.floor(t.y / TILE_SIZE) === gridY);
+            if (clickedTower) {
+                selectedTowerType = null;
+                showTowerActions(clickedTower);
+                return;
+            }
+
+            if (selectedTowerType) {
+                let cost, type;
+                if (selectedTowerType === 'buy-turret') { cost = 50; type = 'turret'; } 
+                else if (selectedTowerType === 'buy-laser') { cost = 100; type = 'laser'; } 
+                else if (selectedTowerType === 'buy-slow') { cost = 75; type = 'slow'; }
+                else if (selectedTowerType === 'buy-missile') { cost = 125; type = 'missile'; }
+                
+                const isBuildSpot = STAGES[stage - 1].buildSpots.some(spot => spot.x === gridX && spot.y === gridY);
+
+                if (money >= cost && isBuildSpot) {
+                    const isOccupied = towers.some(t => Math.floor(t.x/TILE_SIZE) === gridX && Math.floor(t.y/TILE_SIZE) === gridY);
+                    if (!isOccupied) {
+                        money -= cost;
+                        towers.push(new Tower(gridX, gridY, type));
+                        selectedTowerType = null;
+                    }
+                }
+            } else {
+                hideTowerActions();
+            }
+        });
+
+        canvas.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+            mouseGridPos.x = Math.floor(mouseX / TILE_SIZE);
+            mouseGridPos.y = Math.floor(mouseY / TILE_SIZE);
+        });
+
+        upgradeTowerBtn.addEventListener('click', () => { if(selectedTower) selectedTower.upgrade(); showTowerActions(selectedTower); });
+        sellTowerBtn.addEventListener('click', () => {
+            if (selectedTower) {
+                money += selectedTower.getSellValue();
+                towers = towers.filter(t => t !== selectedTower);
+                hideTowerActions();
+            }
+        });
+
+        init();
+    </script>
+</body>
+</html>
